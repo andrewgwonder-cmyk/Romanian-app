@@ -91,7 +91,7 @@ t_caroserie: [
 });
 
 window.PACKS.push({
-  id: 'tech', title: 'Устройство автомобиля', icon: '🔧',
+  id: 'tech', title: 'Устройство автомобиля', short: 'Устройство', icon: 'wrench',
   desc: 'Детали по системам: двигатель, ГРМ, шланги и хомуты, коробка, подвеска, рулевое, тормоза, электрика, кузов.',
   sections: [
   { id: 'tmotor', title: 'Двигатель', vocab: 't_motor',
