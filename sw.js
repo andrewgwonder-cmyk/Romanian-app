@@ -2,7 +2,7 @@
 const CACHE = 'romana-v1.0';
 const FILES = [
   './', 'index.html', 'app.js', 'manifest.webmanifest',
-  'content/lessons.js', 'content/vocab.js', 'content/packs.js', 'content/grammar.js',
+  'content/lessons.js', 'content/vocab.js', 'content/packs.js', 'content/tech.js', 'content/grammar.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
 ];
 self.addEventListener('install', e => {

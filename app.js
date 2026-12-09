@@ -76,7 +76,9 @@ for (const p of PACKS) for (const s of p.sections) for (const [ro, ru] of s.phra
 
 function addGroup(g) {
   let n = 0;
-  for (const id of Object.keys(CARDS)) if (CARDS[id].group === g && !S.cards[id + '#f'] && !S.pool.includes(id)) { S.pool.push(id); n++; }
+  // одно и то же слово из разных разделов не дублируем
+  const have = new Set([...S.pool, ...Object.keys(S.cards).map(k => k.split('#')[0])].map(id => CARDS[id] ? CARDS[id].ro : ''));
+  for (const id of Object.keys(CARDS)) if (CARDS[id].group === g && !S.cards[id + '#f'] && !S.pool.includes(id) && !have.has(CARDS[id].ro)) { S.pool.push(id); have.add(CARDS[id].ro); n++; }
   save(); return n;
 }
 const groupAdded = g => Object.keys(CARDS).some(id => CARDS[id].group === g && (S.pool.includes(id) || S.cards[id + '#f']));
@@ -397,6 +399,19 @@ function numItem() {
   if (Math.random() < 0.6) return { kind: 'choice', q: a.label, o: opts.map(o => o.words), a: a.words, ctx: 'num' };
   return { kind: 'choice', q: a.words, o: opts.map(o => o.label), a: a.label, ctx: 'num', sayQ: a.words };
 }
+// Детали автомобиля из пакета «Устройство автомобиля»
+const TECH = () => PACKS.find(p => p.id === 'tech').sections;
+function partItem() {
+  const sec = pick(TECH()); const list = VOCAB[sec.vocab]; const [ro, ru] = pick(list);
+  const others = shuffle(list.filter(x => x[0] !== ro)).slice(0, 3);
+  if (Math.random() < 0.5) return { kind: 'choice', q: ro, o: [ru, ...others.map(x => x[1])], a: ru, ctx: 'parts ' + ro, sayQ: ro };
+  return { kind: 'choice', q: ru, o: [ro, ...others.map(x => x[0])], a: ro, ctx: 'parts ' + ro };
+}
+function sysItem() {
+  const secs = TECH(); const sec = pick(secs); const [ro, ru] = pick(VOCAB[sec.vocab]);
+  const others = shuffle(secs.filter(x => x !== sec)).slice(0, 3).map(x => x.title);
+  return { kind: 'choice', q: ro + ' — ' + ru, o: [sec.title, ...others], a: sec.title, ctx: 'sys ' + ro };
+}
 const vForm = (v, i) => v[2][i];
 function conjForm(v, i) { if (v[5]) return v[5][i].replace(/^să /, ''); return (i === 2 || i === 5) ? v[3].replace(/^să /, '') : v[2][i]; }
 const PI = i => PRONOUNS[i];
@@ -408,6 +423,8 @@ const TRAINERS = [
   ['pres', 'Спряжение: настоящее время', '31 глагол', () => { const v = pick(VERBS), i = rnd(0, 5); return { kind: 'input', q: PI(i) + ' — ' + v[0] + ' (' + v[1] + ')', a: [vForm(v, i)], ctx: 'pres ' + v[0] }; }],
   ['pc', 'Прошедшее: am cumpărat', 'perfect compus', () => { const v = pick(VERBS), i = rnd(0, 5); return { kind: 'input', q: PI(i) + ' — ' + v[0] + ' (' + v[1] + '), прошедшее', a: [AUX[i] + ' ' + v[4]], ctx: 'pc ' + v[0] }; }],
   ['conj', 'Конъюнктив: să cumpere', 'после vreau / trebuie / pot', () => { const v = pick(VERBS.filter(x => x[0] !== 'a vrea')), i = rnd(0, 5); return { kind: 'input', q: PI(i) + ': trebuie să ___ (' + v[0] + ')', a: [conjForm(v, i)], ctx: 'conj ' + v[0] }; }],
+  ['parts', 'Детали автомобиля: перевод', 'двигатель, подвеска, тормоза…', partItem],
+  ['sys', 'Какая система?', 'к чему относится деталь', sysItem],
   ['num', 'Числа: цены, пробег, годы', '11 500 € → unsprezece mii cinci sute de euro', numItem]
 ];
 VIEWS.gym = () => {
