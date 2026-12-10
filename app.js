@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.2';
 const STORE_KEY = 'ro_app_v1';
 
 /* ───────── Хранилище ───────── */
@@ -40,10 +40,16 @@ function norm(s) {
 }
 const strip = s => norm(s).normalize('NFD').replace(/[̀-ͯ]/g, '');
 // 2 — точно, 1 — верно без диакритики, 0 — неверно
+// Местоимение-подлежащее в румынском обычно опускают, но с ним тоже правильно:
+// «Eu vreau să cumpăr» засчитывается так же, как «Vreau să cumpăr».
+const PRON_RE = /^(eu|tu|el|ea|noi|voi|ei|ele|dumneavoastră|dvs)\s+/;
+const dropPron = s => s.replace(PRON_RE, '');
 function check(input, answers) {
   const n = norm(input); if (!n) return 0;
-  if (answers.some(a => norm(a) === n)) return 2;
-  if (answers.some(a => strip(a) === strip(input))) return 1;
+  const variants = [n, dropPron(n)];
+  const same = (a, f) => variants.some(v => f(v) === f(a) || f(v) === f(dropPron(a)));
+  if (answers.some(a => same(norm(a), x => x))) return 2;
+  if (answers.some(a => same(norm(a), x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))) return 1;
   return 0;
 }
 function accepted(ro) {
