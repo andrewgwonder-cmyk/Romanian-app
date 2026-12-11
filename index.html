@@ -127,7 +127,7 @@ textarea.inp{font-size:13px;text-align:left}
 .week div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
 .week i{display:block;width:100%;max-width:28px;border-radius:7px;background:var(--acb)}
 .week b{font:700 12px 'Mulish';color:var(--mu);min-height:16px}.week span{font:600 12px 'Mulish';color:var(--mu)}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--tile);border-radius:15px;padding:4px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--tile);border-radius:15px;padding:4px}
 .seg button{display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:none;border-radius:12px;padding:10px 4px;font:700 14.5px 'Mulish';color:var(--mu)}
 .seg button.on{background:var(--bg);color:var(--ac);box-shadow:0 2px 6px -2px rgba(0,0,0,.25)}
 .set{display:flex;align-items:center;gap:10px;margin:12px 0 4px;font:600 15px 'Mulish'}.set input[type=range]{flex:1;accent-color:var(--ac)}.set input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac);flex:none}
@@ -141,6 +141,7 @@ textarea.inp{font-size:13px;text-align:left}
 <main id="main"></main>
 <div id="toast" role="status"></div>
 <script src="icons.js"></script>
+<script src="audio/index.js"></script>
 <script src="content/lessons.js"></script>
 <script src="content/vocab.js"></script>
 <script src="content/packs.js"></script>

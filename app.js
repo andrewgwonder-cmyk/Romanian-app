@@ -1,10 +1,10 @@
 'use strict';
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 const STORE_KEY = 'ro_app_v1';
 
 /* ───────── Хранилище ───────── */
 const DEF = () => ({ v: 1, cards: {}, pool: [], lessons: {}, sections: {}, test: false,
-  settings: { rate: 0.9, auto: true, typing: true, theme: 'system' }, days: {} });
+  settings: { rate: 0.9, auto: true, typing: true, theme: 'system', voice: 'rec' }, days: {} });
 let S;
 try { S = Object.assign(DEF(), JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); }
 catch (e) { S = DEF(); }
@@ -78,11 +78,69 @@ function loadVoices() {
   roVoice = speechSynthesis.getVoices().find(v => /^ro([-_]|$)/i.test(v.lang)) || null;
 }
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
-function say(text) {
+// Записи голоса Mihai лежат в audio/<хэш>.m4a; для остального — голос iPhone
+const AUDIO_CACHE = 'romana-audio-1';
+const cleanSay = t => String(t).replace(/\s*\(.*?\)/g, '').replace(/…/g, '').trim();
+const fnv = s => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(36); };
+const AUDIO_ALL = window.AUDIO_H ? [...window.AUDIO_H] : [];
+let curAudio = null;
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+function sayTTS(text) {
   if (!('speechSynthesis' in window)) { toast('Озвучка недоступна в этом браузере'); return; }
-  const u = new SpeechSynthesisUtterance(String(text).replace(/\s*\(.*?\)/g, '').replace(/…/g, ''));
+  const u = new SpeechSynthesisUtterance(text);
   u.lang = 'ro-RO'; if (roVoice) u.voice = roVoice; u.rate = S.settings.rate;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+function say(text) {
+  const key = cleanSay(text); if (!key) return;
+  if (curAudio) { try { curAudio.pause(); } catch (e) {} curAudio = null; }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  const h = fnv(key);
+  if (S.settings.voice === 'rec' && window.AUDIO_H && AUDIO_H.has(h)) {
+    const a = new Audio('audio/' + h + '.m4a');
+    a.playbackRate = Math.min(1.25, Math.max(0.6, S.settings.rate / 0.9));
+    a.preservesPitch = true; a.webkitPreservesPitch = true;
+    let fell = false; const fallback = () => { if (!fell && curAudio === a) { fell = true; curAudio = null; sayTTS(key); } };
+    a.onerror = fallback; curAudio = a;
+    const p = a.play(); if (p && p.catch) p.catch(fallback);
+    return;
+  }
+  sayTTS(key);
+}
+// Загрузка всех записей в офлайн-кэш (в фоне, понемногу)
+let AUD = { have: null, busy: false, err: 0 };
+async function audioCount() {
+  if (!('caches' in window)) return null;
+  const c = await caches.open(AUDIO_CACHE); const keys = await c.keys();
+  const have = new Set(keys.map(r => (r.url.match(/audio\/([^/.]+)\.m4a/) || [])[1]).filter(Boolean));
+  AUD.have = have; return have;
+}
+function audioProgressUI() {
+  const el = document.getElementById('audst'); if (!el || !AUD.have) return;
+  const n = AUDIO_ALL.filter(h => AUD.have.has(h)).length, all = AUDIO_ALL.length;
+  el.innerHTML = n >= all ? `Все записи (${all}) сохранены на телефоне и работают без интернета.`
+    : `Сохранено для офлайна: <b>${n} из ${all}</b>${AUD.busy ? '. Скачиваю…' : AUD.err ? '. Часть не скачалась, нужен интернет.' : '.'}`;
+  const b = document.getElementById('audbtn'); if (b) b.style.display = n >= all || AUD.busy ? 'none' : '';
+}
+async function downloadAudio() {
+  if (AUD.busy || !('caches' in window) || !AUDIO_ALL.length) return;
+  AUD.busy = true; AUD.err = 0;
+  try {
+    const have = await audioCount(); const c = await caches.open(AUDIO_CACHE);
+    const todo = AUDIO_ALL.filter(h => !have.has(h));
+    audioProgressUI();
+    let i = 0;
+    const worker = async () => {
+      while (i < todo.length) {
+        const h = todo[i++]; const url = 'audio/' + h + '.m4a';
+        try { const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw 0; await c.put(url, r); have.add(h); }
+        catch (e) { AUD.err++; if (!navigator.onLine) return; }
+        if (i % 25 === 0) audioProgressUI();
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+  } catch (e) {}
+  AUD.busy = false; audioProgressUI();
 }
 const sayBtn = t => `<button class="say" data-say="${esc(t)}" aria-label="Озвучить">${I('volume-2', 18)}</button>`;
 
@@ -274,7 +332,7 @@ function exFeedback(result, correct) {
   if (result > 0) EX.ok++;
   EX.res.push(result > 0);
   const ro = Array.isArray(correct) ? correct[0] : correct;
-  const sayable = /[a-zăâîșț]/i.test(ro) && !/^[а-яё]/i.test(ro);
+  const sayable = /[a-zăâîșț]/i.test(ro) && !/^[а-яё\d]/i.test(ro);
   $('#fb').innerHTML = `<div class="fb ${result > 0 ? 'ok' : 'bad'}"><span>${result === 2 ? 'Верно' : result === 1 ? 'Верно, но с диакритикой так:' : 'Правильно:'}</span>
     ${result !== 2 ? `<b>${esc(ro)}</b>` : ''}${sayable ? sayBtn(ro) : ''}</div>`;
   const u = $('.under'); const keep = u.querySelector('.opts');
@@ -481,9 +539,12 @@ VIEWS.settings = () => {
   view(topbar(['home'], 'Настройки') + `
   <h2>Оформление</h2>${seg('theme', [['light', 'День', 'sun'], ['dark', 'Ночь', 'moon'], ['system', 'Система', 'smartphone']])}
   <p class="mu sm pad">«Система» переключает тему вместе с настройками iPhone.</p>
-  <h2>Озвучка</h2><div class="panel">
-    <p class="sm">${'speechSynthesis' in window ? (roVoice ? `Румынский голос найден: <b>${esc(roVoice.name)}</b>.` : 'Румынский голос пока не найден. На iPhone: Настройки → Универсальный доступ → Устная речь → Голоса → Румынский, скачай голос.') : 'Браузер не поддерживает озвучку.'}</p>
-    <p class="mu sm">Проверь в авиарежиме: если звук есть, озвучка работает без интернета.</p>
+  <h2>Голос</h2>${seg('voice', [['rec', 'Mihai'], ['ios', 'iPhone']])}
+  <div class="panel">
+    ${S.settings.voice === 'rec'
+      ? `<p class="sm">Mihai — записи, сделанные заранее нейросетью Piper. Звучат одинаково и работают без интернета. Если для какой-то фразы записи нет, её прочитает голос iPhone.</p>
+         <p class="sm" id="audst">Проверяю записи…</p><button class="btn ghost" id="audbtn" data-act="auddl" style="display:none">${I('archive-restore', 18)} Скачать все записи (около 8 МБ)</button>`
+      : `<p class="sm">${'speechSynthesis' in window ? (roVoice ? `Голос iPhone: <b>${esc(roVoice.name)}</b>.` : 'Румынский голос iPhone не найден.') : 'Браузер не поддерживает озвучку.'}</p>`}
     <button class="btn ghost" data-act="testvoice">${I('volume-2', 18)} Проверить голос</button>
     <label class="set">Скорость <input type="range" min="0.6" max="1.1" step="0.05" value="${S.settings.rate}" data-set="rate"><span>${S.settings.rate}</span></label>
     <label class="set"><input type="checkbox" ${S.settings.auto ? 'checked' : ''} data-set="auto"> Произносить автоматически</label></div>
@@ -497,6 +558,7 @@ VIEWS.settings = () => {
   <h2>Ошибки в текстах</h2><div class="panel"><p class="sm">В каждой карточке и задании есть флажок вверху справа. Он копирует текст: пришли его мне в чат, и я исправлю.</p></div>
   <button class="btn danger" data-act="reset">${I('trash-2', 18)} Сбросить весь прогресс</button>
   <p class="mu sm center">Română, версия ${APP_VERSION}</p>`);
+  if (S.settings.voice === 'rec') audioCount().then(audioProgressUI);
 };
 
 /* ───────── Обработчики ───────── */
@@ -511,6 +573,7 @@ const ACT = {
   sectionex: a => sectionEx(a),
   sectionadd: a => { const { s } = findSection(a); const n = addGroup('p_' + s.id) + addGroup(s.vocab); toast('Добавлено в карточки: ' + n); showSection(a); },
   gymrun: a => runTrainer(a),
+  auddl: () => { downloadAudio(); setTimeout(audioProgressUI, 300); },
   setv: a => { const [k, v] = a.split(':'); S.settings[k] = v; save(); if (k === 'theme') applyTheme(); go('settings'); },
   reveal: () => revealBack(),
   cgrade: a => {
@@ -570,4 +633,6 @@ document.addEventListener('input', e => {
 });
 
 go('home');
+// Записи докачиваются в фоне через несколько секунд после запуска
+setTimeout(() => { if (S.settings.voice === 'rec' && navigator.onLine) downloadAudio(); }, 4000);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
